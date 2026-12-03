@@ -15,7 +15,7 @@ comp = sys.argv[3] if len(sys.argv) > 3 else "Video"
 
 def run(cmd: str) -> int:
     print(f"+ {cmd}", flush=True)
-    return subprocess.call(cmd, shell=True)
+    return subprocess.call(cmd, shell=True, stdin=subprocess.DEVNULL)
 
 
 def must(cmd: str) -> None:

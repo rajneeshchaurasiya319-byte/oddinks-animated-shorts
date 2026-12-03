@@ -2,6 +2,7 @@ node_modules/
 out/
 build/
 build_test/
+build_colab/
 .remotion/
 *.mp4
 *.log
