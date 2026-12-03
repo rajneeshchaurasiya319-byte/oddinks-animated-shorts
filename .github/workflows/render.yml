@@ -39,17 +39,21 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
-      - name: Install system deps (FFmpeg + Headless Chrome libs + Python)
+      - name: Install system deps (FFmpeg + Headless Chrome libs + GL + Python)
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg python3-pip \
+            libgl1 libegl1 libgles2 libgl1-mesa-dri \
             libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
             libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
-            libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 || \
+            libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libx11-xcb1 libxtst6 libxi6 \
+            libasound2t64 || \
           sudo apt-get install -y ffmpeg python3-pip \
+            libgl1 libegl1 libgles2 libgl1-mesa-dri \
             libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
             libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
-            libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2
+            libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libx11-xcb1 libxtst6 libxi6 \
+            libasound2
           python3 -m pip install --break-system-packages pillow numpy || python3 -m pip install pillow numpy
 
       - name: Install Node dependencies
@@ -76,7 +80,7 @@ jobs:
             OUT="out/${VIDEO}_${L}_${COMP}.mp4"
             echo "== Rendering $OUT (REMOTION_LOOK=$L) =="
             pnpm exec remotion render src/index.ts "$COMP" "$OUT" \
-              --codec=h264 --gl=angle --concurrency=2
+              --codec=h264 --gl=swangle --concurrency=2
             python3 src/engine/tools/sheet.py "$OUT" "out/sheets/${VIDEO}_${L}" 0.5
           done
 
