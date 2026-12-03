@@ -8,7 +8,7 @@ import type {Stage} from './stage';
 
 export const AUDIO: {voice: string | null; bed: string | null} = {
   voice: 'ferrari_loan/voice.wav',
-  bed: null,
+  bed: 'ferrari_loan/bed.wav',
 };
 
 export const useSetData = () => null as any;
