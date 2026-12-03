@@ -21,7 +21,7 @@ on:
         default: 'Video'
 
 env:
-  NUM_CHUNKS: 10
+  NUM_CHUNKS: 14
 
 jobs:
   prep:
@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -101,10 +101,15 @@ jobs:
           START=$(( CHUNK * PER ))
           END=$(( (CHUNK + 1) * PER - 1 ))
           if [ "$END" -ge "$TOTAL" ]; then END=$(( TOTAL - 1 )); fi
+          if [ "$START" -ge "$TOTAL" ]; then
+            echo "Chunk $CHUNK has no frames ($START >= $TOTAL)"
+            exit 0
+          fi
           mkdir -p out/chunks
           echo "Rendering chunk $CHUNK: frames $START-$END of $TOTAL"
           pnpm exec remotion render src/index.ts "$COMP" "out/chunks/chunk_${CHUNK}.mp4" \
-            --frames="${START}-${END}" --muted --codec=h264 --crf=14 --gl=swangle --concurrency=2 --timeout=120000
+            --frames="${START}-${END}" --muted --codec=h264 --crf=16 --pixel-format=yuv420p \
+            --gl=swangle --concurrency=1 --timeout=240000
 
       - uses: actions/upload-artifact@v4
         with:
@@ -113,6 +118,7 @@ jobs:
           retention-days: 1
 
   merge:
+    if: github.event_name == 'workflow_dispatch'
     needs: [prep, render-chunk]
     runs-on: ubuntu-latest
     steps:
@@ -137,7 +143,9 @@ jobs:
         run: |
           mkdir -p "out/sheets/${VIDEO}_${LOOK}"
           for i in $(seq 0 $((NUM_CHUNKS - 1))); do
-            echo "file '$(pwd)/out/chunks/chunk_${i}.mp4'" >> out/list.txt
+            if [ -f "out/chunks/chunk_${i}.mp4" ]; then
+              echo "file '$(pwd)/out/chunks/chunk_${i}.mp4'" >> out/list.txt
+            fi
           done
           OUT="out/${VIDEO}_${LOOK}_${COMP}.mp4"
           if [ -n "$AUDIO_FILE" ] && [ -f "public/$AUDIO_FILE" ]; then
