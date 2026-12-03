@@ -52,6 +52,7 @@ jobs:
           echo "TOTAL=$TOTAL AUDIO=$AUDIO"
 
   render-chunk:
+    if: github.event_name == 'workflow_dispatch'
     needs: prep
     runs-on: ubuntu-latest
     timeout-minutes: 35
