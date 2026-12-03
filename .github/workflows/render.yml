@@ -10,9 +10,9 @@ on:
         required: true
         default: '02_ferrari_loan'
       look:
-        description: Light tier (lite, full, or both)
+        description: Light tier (lite or full)
         type: choice
-        options: ['full', 'lite', 'both']
+        options: ['full', 'lite']
         default: 'full'
       composition:
         description: Composition (Video = 1080x1920, Preview = 540x960)
@@ -20,72 +20,135 @@ on:
         options: ['Video', 'Preview']
         default: 'Video'
 
-jobs:
-  render:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+env:
+  NUM_CHUNKS: 6
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      total_frames: ${{ steps.meta.outputs.total_frames }}
+      audio_file: ${{ steps.meta.outputs.audio_file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: '12.22.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Run Gates & Read Timeline Metadata
+        id: meta
+        env:
+          VIDEO: ${{ inputs.video || '02_ferrari_loan' }}
+        run: |
+          pnpm exec tsx --tsconfig "src/videos/${VIDEO}/tsconfig.json" src/engine/check/gates.ts
+          TOTAL=$(node -e "const fs=require('fs');const s=fs.readFileSync('src/videos/'+process.env.VIDEO+'/timeline.ts','utf8');const m=s.match(/VOICE_END\s*=\s*([0-9.]+)/);console.log(Math.ceil(parseFloat(m[1])*30));")
+          AUDIO=$(node -e "const fs=require('fs');const s=fs.readFileSync('src/videos/'+process.env.VIDEO+'/set.tsx','utf8');const m=s.match(/voice:\s*'([^']+)'/);console.log(m?m[1]:'');")
+          echo "total_frames=$TOTAL" >> "$GITHUB_OUTPUT"
+          echo "audio_file=$AUDIO" >> "$GITHUB_OUTPUT"
+          echo "TOTAL=$TOTAL AUDIO=$AUDIO"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+  render-chunk:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: true
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.22.0'
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - name: Install system deps (FFmpeg + Headless Chrome libs + GL + Python)
+      - name: Install system deps (FFmpeg + Headless Chrome libs + GL)
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg python3-pip \
+          sudo apt-get install -y ffmpeg \
             libgl1 libegl1 libgles2 libgl1-mesa-dri \
             libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
             libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
             libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libx11-xcb1 libxtst6 libxi6 \
             libasound2t64 || \
-          sudo apt-get install -y ffmpeg python3-pip \
+          sudo apt-get install -y ffmpeg \
             libgl1 libegl1 libgles2 libgl1-mesa-dri \
             libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
             libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
             libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libx11-xcb1 libxtst6 libxi6 \
             libasound2
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec remotion browser ensure
+
+      - name: Render Frame Chunk ${{ matrix.chunk }}
+        env:
+          VIDEO: ${{ inputs.video || '02_ferrari_loan' }}
+          REMOTION_LOOK: ${{ inputs.look || 'full' }}
+          COMP: ${{ inputs.composition || 'Video' }}
+          TOTAL: ${{ needs.prep.outputs.total_frames }}
+          CHUNK: ${{ matrix.chunk }}
+        run: |
+          PER=$(( (TOTAL + NUM_CHUNKS - 1) / NUM_CHUNKS ))
+          START=$(( CHUNK * PER ))
+          END=$(( (CHUNK + 1) * PER - 1 ))
+          if [ "$END" -ge "$TOTAL" ]; then END=$(( TOTAL - 1 )); fi
+          mkdir -p out/chunks
+          echo "Rendering chunk $CHUNK: frames $START-$END of $TOTAL"
+          pnpm exec remotion render src/index.ts "$COMP" "out/chunks/chunk_${CHUNK}.mp4" \
+            --frames="${START}-${END}" --muted --codec=h264 --crf=14 --gl=swangle --concurrency=3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: out/chunks/chunk_${{ matrix.chunk }}.mp4
+          retention-days: 1
+
+  merge:
+    needs: [prep, render-chunk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg + Pillow + Numpy
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg python3-pip
           python3 -m pip install --break-system-packages pillow numpy || python3 -m pip install pillow numpy
 
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: out/chunks
+          merge-multiple: true
 
-      - name: Ensure Remotion Chrome Headless Shell
-        run: pnpm exec remotion browser ensure
-
-      - name: Run Logic & Framing Gates
+      - name: Concatenate Chunks, Mux Audio & Build Contact Sheets
         env:
           VIDEO: ${{ inputs.video || '02_ferrari_loan' }}
-        run: pnpm exec tsx --tsconfig "src/videos/${VIDEO}/tsconfig.json" src/engine/check/gates.ts
-
-      - name: Render Video
-        env:
-          VIDEO: ${{ inputs.video || '02_ferrari_loan' }}
+          LOOK: ${{ inputs.look || 'full' }}
           COMP: ${{ inputs.composition || 'Video' }}
-          LOOK_CHOICE: ${{ inputs.look || 'full' }}
+          AUDIO_FILE: ${{ needs.prep.outputs.audio_file }}
         run: |
-          mkdir -p out/sheets
-          if [ "$LOOK_CHOICE" = "both" ]; then LOOKS="lite full"; else LOOKS="$LOOK_CHOICE"; fi
-          for L in $LOOKS; do
-            export REMOTION_LOOK="$L"
-            OUT="out/${VIDEO}_${L}_${COMP}.mp4"
-            echo "== Rendering $OUT (REMOTION_LOOK=$L) =="
-            pnpm exec remotion render src/index.ts "$COMP" "$OUT" \
-              --codec=h264 --gl=swangle --concurrency=2
-            python3 src/engine/tools/sheet.py "$OUT" "out/sheets/${VIDEO}_${L}" 0.5
+          mkdir -p "out/sheets/${VIDEO}_${LOOK}"
+          for i in 0 1 2 3 4 5; do
+            echo "file '$(pwd)/out/chunks/chunk_${i}.mp4'" >> out/list.txt
           done
+          OUT="out/${VIDEO}_${LOOK}_${COMP}.mp4"
+          if [ -n "$AUDIO_FILE" ] && [ -f "public/$AUDIO_FILE" ]; then
+            ffmpeg -y -f concat -safe 0 -i out/list.txt -i "public/$AUDIO_FILE" \
+              -c:v copy -c:a aac -b:a 192k -movflags +faststart "$OUT"
+          else
+            ffmpeg -y -f concat -safe 0 -i out/list.txt -c:v copy -movflags +faststart "$OUT"
+          fi
+          python3 src/engine/tools/sheet.py "$OUT" "out/sheets/${VIDEO}_${LOOK}" 0.5
+          ls -lh "$OUT" "out/sheets/${VIDEO}_${LOOK}"
 
-      - name: Upload Rendered Video & Contact Sheets
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.video || '02_ferrari_loan' }}-render
           path: |
