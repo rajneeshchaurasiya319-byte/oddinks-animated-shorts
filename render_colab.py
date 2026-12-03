@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Colab one-command T4 GPU runner for OddInks animated-shorts-kit."""
+"""Colab one-command T4 GPU runner for OddInks animated-shorts-kit (full quality)."""
 import glob
 import json
 import os
@@ -13,7 +13,7 @@ video = sys.argv[1] if len(sys.argv) > 1 else "02_ferrari_loan"
 look = sys.argv[2] if len(sys.argv) > 2 else "full"
 comp = sys.argv[3] if len(sys.argv) > 3 else "Video"
 
-# Ensure Colab NVIDIA libs and ICDs are prioritized (NEVER let Mesa Lavapipe hijack Vulkan on CPU!)
+# Prioritize Colab NVIDIA libraries and ICDs (prevent CPU Mesa Lavapipe from hijacking Vulkan)
 if os.path.isdir("/usr/lib64-nvidia"):
     cur_ld = os.environ.get("LD_LIBRARY_PATH", "")
     if "/usr/lib64-nvidia" not in cur_ld:
@@ -53,7 +53,7 @@ def must(cmd: str) -> None:
         raise SystemExit(f"Command failed ({rc}): {cmd}")
 
 
-# 1. Remove Mesa Lavapipe if previously installed, ensure Node 22, pnpm, ffmpeg, xvfb, and Chrome libs
+# 1. Remove Mesa Lavapipe if previously installed, ensure Node 22, pnpm, ffmpeg, and Chrome libs
 if subprocess.call("dpkg -s mesa-vulkan-drivers >/dev/null 2>&1", shell=True) == 0:
     run("apt-get remove -y -qq mesa-vulkan-drivers >/dev/null 2>&1")
 
@@ -62,9 +62,9 @@ if shutil.which("pnpm") is None or not node_v.startswith("v22."):
     must("curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1")
     must("apt-get update -qq && apt-get install -y -qq nodejs && npm install -g pnpm@12.22.0")
 
-if shutil.which("xvfb-run") is None or not os.path.exists("/usr/lib/x86_64-linux-gnu/libvulkan.so.1"):
+if not os.path.exists("/usr/lib/x86_64-linux-gnu/libvulkan.so.1") or shutil.which("ffmpeg") is None:
     rc = run(
-        "apt-get update -qq && apt-get install -y -qq ffmpeg xvfb libvulkan1 "
+        "apt-get update -qq && apt-get install -y -qq ffmpeg libvulkan1 "
         "libgl1 libegl1 libgles2 "
         "libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 "
         "libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 "
@@ -72,7 +72,7 @@ if shutil.which("xvfb-run") is None or not os.path.exists("/usr/lib/x86_64-linux
     )
     if rc != 0:
         must(
-            "apt-get update -qq && apt-get install -y -qq ffmpeg xvfb libvulkan1 "
+            "apt-get update -qq && apt-get install -y -qq ffmpeg libvulkan1 "
             "libgl1 libegl1 libgles2 "
             "libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 "
             "libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 "
@@ -92,7 +92,7 @@ must(f"pnpm exec tsx --tsconfig src/videos/{video}/tsconfig.json src/engine/chec
 run("rm -rf build_colab")
 must("pnpm exec remotion bundle src/index.ts --out-dir=build_colab")
 
-# 5. Test multi-frame render stability (--frames=0-2 --concurrency=1) on NVIDIA T4 GPU candidates
+# 5. Test ONLY real GPU backends (no xvfb software Mesa) with 10-frame stability + speed probe
 has_gpu = run("nvidia-smi >/dev/null 2>&1") == 0
 
 gpu_flags = {
@@ -102,18 +102,17 @@ gpu_flags = {
     "ignore-gpu-blocklist": True,
     "enable-gpu": True,
 }
-angle_gl_flags = {**gpu_flags, "use-gl": "angle", "use-angle": "gl"}
 angle_vulkan_flags = {**gpu_flags, "use-gl": "angle", "use-angle": "vulkan"}
 swangle_flags = {"no-sandbox": True, "disable-gpu-sandbox": True, "disable-dev-shm-usage": True}
 
 candidates = (
     [
-        ("angle", "chrome-for-testing", angle_gl_flags, None, True),
-        ("egl", "chrome-for-testing", gpu_flags, None, False),
-        ("egl", "headless-shell", gpu_flags, None, False),
-        ("vulkan", "chrome-for-testing", gpu_flags, {"Vulkan": True}, False),
-        ("angle", "chrome-for-testing", angle_vulkan_flags, {"Vulkan": True}, False),
-        ("angle-egl", "chrome-for-testing", gpu_flags, None, False),
+        ("vulkan", "chrome-for-testing", gpu_flags, {"Vulkan": True}),
+        ("angle", "chrome-for-testing", angle_vulkan_flags, {"Vulkan": True}),
+        ("egl", "chrome-for-testing", gpu_flags, None),
+        ("angle-egl", "chrome-for-testing", gpu_flags, None),
+        ("egl", "headless-shell", gpu_flags, None),
+        ("vulkan", "headless-shell", gpu_flags, {"Vulkan": True}),
     ]
     if has_gpu
     else []
@@ -128,42 +127,42 @@ def build_extra(mode: str, fl: dict, ft: dict | None) -> str:
 
 
 chosen = None
-for gl_name, mode, fl, ft, use_xvfb in candidates:
+for gl_name, mode, fl, ft in candidates:
     extra = build_extra(mode, fl, ft)
-    prefix = "xvfb-run -a " if use_xvfb else ""
-    print(f"Testing GPU backend: --gl={gl_name} ({mode}, xvfb={use_xvfb}) ...", flush=True)
-    gpu_out = subprocess.getoutput(f"{prefix}pnpm exec remotion gpu --gl={gl_name} {extra} 2>&1")
+    print(f"Testing GPU backend: --gl={gl_name} ({mode}) ...", flush=True)
+    gpu_out = subprocess.getoutput(f"pnpm exec remotion gpu --gl={gl_name} {extra} 2>&1")
     if "Hardware accelerated" not in gpu_out:
         print("  skipped (not hardware accelerated)", flush=True)
         continue
     t0 = time.time()
     rc = run(
-        f"{prefix}pnpm exec remotion render build_colab {comp} /tmp/gl_probe.mp4 "
-        f"--frames=0-2 --muted --codec=h264 --gl={gl_name} {extra} --concurrency=1 --timeout=120000 >/tmp/gl_test.log 2>&1"
+        f"pnpm exec remotion render build_colab {comp} /tmp/gl_probe.mp4 "
+        f"--frames=0-9 --muted --codec=h264 --gl={gl_name} {extra} --concurrency=1 --timeout=120000 >/tmp/gl_test.log 2>&1"
     )
     dt = time.time() - t0
     if rc == 0:
-        print(f"  PASSED 3-frame probe in {dt:.1f}s", flush=True)
-        chosen = (dt, gl_name, mode, fl, ft, use_xvfb)
-        break
+        print(f"  PASSED 10-frame probe in {dt:.1f}s", flush=True)
+        if chosen is None or dt < chosen[0]:
+            chosen = (dt, gl_name, mode, fl, ft)
+        if dt < 12.0:
+            break
     else:
         print("  probe failed:", subprocess.getoutput("tail -n 6 /tmp/gl_test.log"), flush=True)
 
 if chosen is None:
-    print("No stable hardware GPU backend succeeded; using safe CPU swangle (--concurrency=1).", flush=True)
-    chosen = (99.0, "swangle", "headless-shell", swangle_flags, None, False)
+    print("WARNING: No hardware GPU backend passed 10-frame probe; falling back to CPU swangle (--concurrency=1).", flush=True)
+    chosen = (999.0, "swangle", "headless-shell", swangle_flags, None)
 
-dt, gl_name, mode, fl, ft, use_xvfb = chosen
-print(f"FINAL BACKEND: --gl={gl_name} ({mode}, xvfb={use_xvfb}) concurrency=1 (3-frame probe={dt:.1f}s)", flush=True)
+dt, gl_name, mode, fl, ft = chosen
+print(f"FINAL BACKEND: --gl={gl_name} ({mode}) concurrency=1 (10-frame probe={dt:.1f}s)", flush=True)
 extra = build_extra(mode, fl, ft)
-prefix = "xvfb-run -a " if use_xvfb else ""
 
-# 6. Render muted video (--concurrency=1 prevents Page crashed! / OOM) then mux voice cleanly
+# 6. Render muted video at full quality (--concurrency=1) then mux voice cleanly
 os.makedirs("out", exist_ok=True)
 raw_mp4 = f"out/{video}_{look}_{comp}_raw.mp4"
 out_mp4 = f"out/{video}_{look}_{comp}.mp4"
 must(
-    f"{prefix}pnpm exec remotion render build_colab {comp} {raw_mp4} "
+    f"pnpm exec remotion render build_colab {comp} {raw_mp4} "
     f"--codec=h264 --crf=16 --pixel-format=yuv420p --muted "
     f"--gl={gl_name} {extra} --concurrency=1 --timeout=240000"
 )
