@@ -1,0 +1,7 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "../../..",
+    "paths": { "@story/*": ["src/videos/02_ferrari_loan/*"] }
+  }
+}

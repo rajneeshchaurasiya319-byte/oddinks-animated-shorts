@@ -1,0 +1,90 @@
+name: Render Animated Short
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      video:
+        description: Video folder in src/videos/
+        required: true
+        default: '02_ferrari_loan'
+      look:
+        description: Light tier (lite, full, or both)
+        type: choice
+        options: ['full', 'lite', 'both']
+        default: 'full'
+      composition:
+        description: Composition (Video = 1080x1920, Preview = 540x960)
+        type: choice
+        options: ['Video', 'Preview']
+        default: 'Video'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '12.22.0'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install system deps (FFmpeg + Headless Chrome libs + Python)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-pip \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 || \
+          sudo apt-get install -y ffmpeg python3-pip \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2
+          python3 -m pip install --break-system-packages pillow numpy || python3 -m pip install pillow numpy
+
+      - name: Install Node dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Ensure Remotion Chrome Headless Shell
+        run: pnpm exec remotion browser ensure
+
+      - name: Run Logic & Framing Gates
+        env:
+          VIDEO: ${{ inputs.video || '02_ferrari_loan' }}
+        run: pnpm exec tsx --tsconfig "src/videos/${VIDEO}/tsconfig.json" src/engine/check/gates.ts
+
+      - name: Render Video
+        env:
+          VIDEO: ${{ inputs.video || '02_ferrari_loan' }}
+          COMP: ${{ inputs.composition || 'Video' }}
+          LOOK_CHOICE: ${{ inputs.look || 'full' }}
+        run: |
+          mkdir -p out/sheets
+          if [ "$LOOK_CHOICE" = "both" ]; then LOOKS="lite full"; else LOOKS="$LOOK_CHOICE"; fi
+          for L in $LOOKS; do
+            export REMOTION_LOOK="$L"
+            OUT="out/${VIDEO}_${L}_${COMP}.mp4"
+            echo "== Rendering $OUT (REMOTION_LOOK=$L) =="
+            pnpm exec remotion render src/index.ts "$COMP" "$OUT" \
+              --codec=h264 --gl=angle --concurrency=2
+            python3 src/engine/tools/sheet.py "$OUT" "out/sheets/${VIDEO}_${L}" 0.5
+          done
+
+      - name: Upload Rendered Video & Contact Sheets
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.video || '02_ferrari_loan' }}-render
+          path: |
+            out/*.mp4
+            out/sheets/
+          retention-days: 14

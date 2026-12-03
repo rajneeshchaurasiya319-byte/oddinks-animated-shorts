@@ -1,0 +1,8 @@
+node_modules/
+out/
+build/
+build_test/
+.remotion/
+*.mp4
+*.log
+.DS_Store
