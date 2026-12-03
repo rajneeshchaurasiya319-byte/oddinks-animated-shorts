@@ -15,7 +15,6 @@ export type Stage = {
   things: Things;
   clock: number;
   nStoryCars: number;
-  // Custom story props
   ferrari?: {p: V3; ry: number; spin: number; driver?: boolean};
   bank?: {lobby: boolean; vault: boolean; keys: number; cash: number; interest: number; doorShut: number; lockTurn: number};
 };
@@ -23,7 +22,7 @@ export type Stage = {
 export function stage(f: number): Stage {
   const s = shotAt(f), lf = s.lf, P: PersonP[] = [], Mt: MeterP[] = [];
   const K: CarP[] = [
-    {p: [13.5, 0, 9.45], ry: Math.PI, col: '#2f4f6a'},
+    {p: [12.5, 0, 9.45], ry: Math.PI, col: '#2f4f6a'},
     {p: [31.5, 0, 9.45], ry: Math.PI, col: '#4a5a42'},
   ];
 
@@ -32,17 +31,16 @@ export function stage(f: number): Stage {
 
   switch (s.name) {
     case 'hook': {
-      // Outside FIRST NATIONAL BANK (x = 19.4..25.4, z = 4.12)
-      ferrari = {p: [22.4, 0, 9.45], ry: Math.PI, spin: 0};
-      const u = ease(cl(lf / 110));
-      const bx = 21.6 + 0.8 * u, bz = 7.3 - 2.2 * u;
+      // Ferrari parked right outside First National Bank; billionaire walks on sidewalk behind/beside it
+      ferrari = {p: [21.6, 0, 9.45], ry: Math.PI, spin: 0};
+      const u = ease(cl(lf / 96));
+      const bx = 22.0 + 1.4 * u, bz = 6.0 - 0.5 * u;
       P.push({
         who: 'billionaire', p: [bx, 0, bz],
-        ...(lf < 110 ? {act: 'walk' as const, expr: 'smirk' as const} : {act: 'present' as const, expr: 'proud' as const, lf: lf - 110}),
+        ...(lf < 96 ? {act: 'walk' as const, expr: 'smirk' as const} : {act: 'present' as const, expr: 'proud' as const, lf: lf - 96}),
         gaze: 'cam',
       });
-      // Nearby downtown pedestrians (clear of camera frustum)
-      P.push({who: 'woman', p: [18.0 - 0.015 * lf, 0, 6.3], act: 'walk', expr: 'happy', bg: true});
+      P.push({who: 'woman', p: [16.5 - 0.015 * lf, 0, 6.2], act: 'walk', expr: 'happy', bg: true});
       P.push({who: 'youngman', p: [32.0 + 0.012 * lf, 0, 19.2], act: 'walk', expr: 'neutral', bg: true});
       break;
     }
@@ -154,17 +152,17 @@ export function stage(f: number): Stage {
           [sirF + 65, 'shrug', 'surprised'],
         ]),
         talk: lf >= sirF,
-        gaze: [-1.25, 1, -4.45],
+        gaze: [-1.6, 1, -4.45],
       });
       P.push({
-        who: 'billionaire', p: [-1.25, 0, -4.45],
+        who: 'billionaire', p: [-1.6, 0, -4.45],
         act: 'idle', expr: 'smirk',
         gaze: [0.45, 1, -6.55],
       });
       P.push({
         who: 'shopper2', p: [1.75, 0, -6.25],
         act: 'think', expr: 'surprised',
-        gaze: [-1.25, 1, -4.45],
+        gaze: [-1.6, 1, -4.45],
       });
       break;
     }

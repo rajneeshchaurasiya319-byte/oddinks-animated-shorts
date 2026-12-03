@@ -8,7 +8,7 @@ export const BANK_SOLIDS: Box[] = [
   [4.0, 4.3, 0, 4.2, -8.8, 3.6, 'bank wall R'],
   [-4.3, 4.3, 0, 4.2, -8.8, -8.3, 'bank back wall'],
   [-1.05, 1.05, 0, 0.78, -6.0, -5.2, 'bank desk'],
-  // Underground Bank Vault walls at x=75.5..84.5, z=-9.0..-0.5 (clear of all downtown towers; open on +z)
+  // Underground Bank Vault walls (open on +z > -0.5 for camera)
   [75.4, 75.8, 0, 4.0, -9.2, -0.5, 'vault wall L'],
   [84.2, 84.6, 0, 4.0, -9.2, -0.5, 'vault wall R'],
   [75.4, 84.6, 0, 4.0, -9.2, -8.7, 'vault back wall'],

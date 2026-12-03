@@ -3,9 +3,9 @@ import {T} from '../../engine/core/clock';
 import {SHOT_REAL as R} from './timeline';
 
 export const PROPS: Props = {
-  ferrari_street: [[22.4, 0.65, 9.45], [2.1, 0.7, 1.0]],
+  ferrari_street: [[21.6, 0.65, 9.45], [2.1, 0.7, 1.0]],
   desk: [[0.0, 0.75, -5.6], [1.1, 0.65, 0.5]],
-  keys_desk: [[-0.25, 0.85, -5.44], [0.42, 0.3, 0.3]],
+  keys_desk: [[-0.22, 0.85, -5.44], [0.45, 0.3, 0.3]],
   cash_desk: [[-0.05, 0.86, -5.45], [0.55, 0.35, 0.3]],
   vault_car: [[80.0, 0.7, -3.3], [2.0, 0.85, 2.2]],
   vault_door: [[80.0, 1.5, -1.65], [1.45, 1.45, 0.5]],
@@ -14,19 +14,19 @@ export const PROPS: Props = {
 export const TAKES: Take[] = [
   {
     name: 'hook',
-    why: 'Red Ferrari + billionaire outside First National Bank, push in as he walks toward the entrance',
+    why: 'Red Ferrari + billionaire outside First National Bank, smooth front-side tracking without clipping the car',
     keys: [
-      K(R.hook, ['billionaire', 'prop:ferrari_street'], 'FS', 24, 10, 44, {push: 1.06}),
-      K(T('hook', 'walks'), 'billionaire', 'MS', 14, 5, 40, {move: 'arc', lead: 0.35, dur: 1.1, push: 1.08}),
+      K(R.hook, ['billionaire', 'prop:ferrari_street'], 'FS', 40, 10, 46, {push: 1.05}),
+      K(T('hook', 'walks'), 'billionaire', 'MS', 22, 5, 40, {move: 'arc', lead: 0.35, dur: 1.0, push: 1.08}),
     ],
   },
   {
     name: 'bank_ask',
-    why: 'Banker demands collateral, arc to billionaire slamming Ferrari keys onto the mahogany desk',
+    why: 'Banker demands collateral, arc to billionaire, then tight push onto Ferrari keys slammed onto desk',
     keys: [
-      K(R.bank_ask, 'banker', 'MCU', -12, 4, 40, {push: 1.05}),
+      K(R.bank_ask, 'banker', 'MCU', -10, 4, 40, {push: 1.05}),
       K(T('bank_ask', 'So'), 'billionaire', 'MS', 18, 4, 40, {move: 'arc', lead: 0.25, dur: 0.75, push: 1.08}),
-      K(T('bank_ask', '$250,000'), ['billionaire', 'prop:keys_desk', 'banker'], 'MS', 14, 10, 42, {move: 'pullpush', lead: 0.2, dur: 0.65, push: 1.06}),
+      K(T('bank_ask', '$250,000'), ['billionaire', 'prop:keys_desk', 'banker'], 'MS', 12, 10, 38, {move: 'pullpush', lead: 0.2, dur: 0.65, push: 1.08}),
     ],
   },
   {
@@ -39,7 +39,7 @@ export const TAKES: Take[] = [
   },
   {
     name: 'vault',
-    why: 'Ferrari drives into the underground vault, then push onto the steel vault door locking tight',
+    why: 'Ferrari drives into the enclosed underground vault, then push onto the steel vault door locking tight',
     keys: [
       K(R.vault, ['prop:vault_car', 'banker'], 'FS', 14, 10, 42, {push: 1.06}),
       K(T('vault', 'vault'), 'prop:vault_door', 'FS', 8, 5, 40, {move: 'arc', lead: 0.2, dur: 0.75, push: 1.1}),
@@ -55,9 +55,9 @@ export const TAKES: Take[] = [
   },
   {
     name: 'confused',
-    why: 'Confused banker stops him and asks why a billionaire needed $5,000',
+    why: 'Confused banker stops him (clear unobstructed face) and asks why a billionaire needed $5,000',
     keys: [
-      K(R.confused, 'banker', 'MS', 18, 4, 38, {push: 1.06}),
+      K(R.confused, 'banker', 'MS', 14, 4, 38, {push: 1.06}),
       K(T('confused', 'Why'), 'banker', 'MCU', 14, 3, 38, {move: 'pullpush', lead: 0.15, dur: 0.7, push: 1.06}),
     ],
   },
@@ -72,8 +72,8 @@ export const TAKES: Take[] = [
 ];
 
 export const KICKS: Kick[] = [
-  {t: 8.63, a: 0.032, z: 0.18},   // keys slammed onto desk
-  {t: 21.55, a: 0.028, z: 0.22},  // heavy vault door locks tight
+  {t: 8.63, a: 0.032, z: 0.18},
+  {t: 21.55, a: 0.028, z: 0.22},
 ];
 
 export const WHIPS: Whip[] = [];
