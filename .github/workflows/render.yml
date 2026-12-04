@@ -8,7 +8,7 @@ on:
       video:
         description: Video folder in src/videos/
         required: true
-        default: '02_ferrari_loan'
+        default: '03_fake_paris'
       look:
         description: Light tier (lite or full)
         type: choice
@@ -21,7 +21,7 @@ on:
         default: 'Video'
 
 env:
-  NUM_CHUNKS: 14
+  NUM_CHUNKS: 20
 
 jobs:
   prep:
@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -87,6 +87,11 @@ jobs:
             libasound2
 
       - run: pnpm install --frozen-lockfile
+      - name: Cache Remotion Headless Browser
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.remotion
+          key: remotion-browser-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec remotion browser ensure
 
       - name: Render Frame Chunk ${{ matrix.chunk }}
